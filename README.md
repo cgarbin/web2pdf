@@ -118,3 +118,9 @@ uv run ruff check . && uv run ruff format --check .
 [docs/test-results.md](docs/test-results.md) has the acceptance checks on real articles.
 
 `src/web2pdf/assets/readability.js` is [@mozilla/readability](https://github.com/mozilla/readability) 0.6.0, under the Apache 2.0 license in `readability-LICENSE.md`.
+
+## AI disclosure
+
+web2pdf was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding agent. I wrote the specification, made the design decisions, decided which review findings to act on, and approved each commit. Claude Code wrote the code, the tests, and the documentation, and reviewed them with separate agents. The `Co-Authored-By` trailer of each commit names the model it used.
+
+I am responsible for the code and its behavior.
