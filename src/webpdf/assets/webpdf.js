@@ -1,5 +1,7 @@
 // Page helpers that webpdf injects into every page it loads or renders.
 window.__webpdf = (() => {
+  "use strict";
+
   // Avatars and icons render below this size. Figures render above it.
   const MIN_IMAGE_WIDTH = 100;
   const MIN_IMAGE_HEIGHT = 40;
@@ -9,7 +11,7 @@ window.__webpdf = (() => {
   const IMAGE_FILE = /\.(avif|gif|jpe?g|png|svg|webp)$/i;
 
   const hasSource = (img) => img.getAttribute("src") || img.getAttribute("srcset");
-  const textLength = (el) => (el.innerText || "").replace(/\s+/g, " ").trim().length;
+  const textLength = (el) => (el.innerText ?? "").replace(/\s+/g, " ").trim().length;
 
   // Lazy loaders put an empty source, a data: URI, or a 1-pixel image in src
   // until the real image in data-src loads.
@@ -61,7 +63,7 @@ window.__webpdf = (() => {
   function isTeaser(img) {
     const link = img.closest("a[href]");
     const article = new URL(document.baseURI).pathname;
-    return Boolean(link) && !IMAGE_FILE.test(link.pathname) && link.pathname !== article;
+    return link !== null && !IMAGE_FILE.test(link.pathname) && link.pathname !== article;
   }
 
   // Counts loaded images of figure size that are not teasers. An image that
@@ -78,11 +80,13 @@ window.__webpdf = (() => {
   // teasers and a <main> that also wraps comments and footers. The content
   // area is the smallest <article> or <main> with 90% of the largest's text.
   function mainArea() {
-    const found = [...document.querySelectorAll("article, main, [role=main]")].map((el) => [el, textLength(el)]);
+    const found = [...document.querySelectorAll("article, main, [role=main]")]
+      .map((el) => [el, textLength(el)])
+      .toSorted((a, b) => b[1] - a[1]);
     if (!found.length) return document.body;
-    const [largest, most] = found.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const [largest, most] = found[0];
     const inside = found.filter(([el, text]) => largest.contains(el) && text >= 0.9 * most);
-    return inside.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+    return inside.at(-1)[0];
   }
 
   function stats(selector) {
@@ -198,14 +202,13 @@ window.__webpdf = (() => {
   // Without width and height, an image never renders above its natural size.
   function finishArticle(srcs) {
     const images = [...article.content.querySelectorAll("img")];
-    images.forEach((img, i) => {
+    for (const [i, img] of images.entries()) {
       if (srcs[i]) img.setAttribute("src", srcs[i]);
       for (const name of ["srcset", "sizes", "loading", "width", "height", "data-src", "data-srcset"]) {
         img.removeAttribute(name);
       }
-      const picture = img.closest("picture");
-      if (picture) picture.replaceWith(img);
-    });
+      img.closest("picture")?.replaceWith(img);
+    }
     return article.innerHTML;
   }
 
