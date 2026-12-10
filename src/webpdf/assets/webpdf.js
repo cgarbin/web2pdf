@@ -9,14 +9,20 @@ window.__webpdf = (() => {
   const IMAGE_FILE = /\.(avif|gif|jpe?g|png|svg|webp)$/i;
 
   const hasSource = (img) => img.getAttribute("src") || img.getAttribute("srcset");
-  const isPlaceholder = (src) => !src || src.startsWith("data:") || src === "about:blank";
   const textLength = (el) => (el.innerText || "").replace(/\s+/g, " ").trim().length;
+
+  // Lazy loaders put an empty source, a data: URI, or a 1-pixel image in src
+  // until the real image in data-src loads.
+  function isPlaceholder(img) {
+    const src = img.getAttribute("src");
+    return !src || src.startsWith("data:") || src === "about:blank" || (img.complete && img.naturalWidth <= 1);
+  }
 
   // Copy data-src and data-srcset into the real attributes, for sites that
   // lazy load with their own scripts, and make every image load eagerly.
   function prepareImages() {
     for (const img of document.images) {
-      if (isPlaceholder(img.getAttribute("src"))) {
+      if (isPlaceholder(img)) {
         if (img.dataset.src) img.setAttribute("src", img.dataset.src);
         if (img.dataset.srcset) img.setAttribute("srcset", img.dataset.srcset);
       }
@@ -38,33 +44,45 @@ window.__webpdf = (() => {
     window.scrollTo(0, 0);
   }
 
-  function pendingImages() {
-    return [...document.images].filter((img) => hasSource(img) && !img.complete).map((img) => img.currentSrc || img.src);
-  }
-
-  function brokenImages() {
-    return [...document.images]
-      .filter((img) => hasSource(img) && img.complete && img.naturalWidth === 0)
-      .map((img) => img.currentSrc || img.src);
+  // Returns the sources of images still loading and of images that failed.
+  function imageStatus() {
+    const images = [...document.images].filter(hasSource);
+    const source = (img) => img.currentSrc || img.src;
+    return {
+      pending: images.filter((img) => !img.complete).map(source),
+      broken: images.filter((img) => img.complete && img.naturalWidth === 0).map(source),
+    };
   }
 
   // An image that links to another web page is a teaser card for that page.
-  // A figure links to its own image file, if it links at all.
+  // A figure links to its own image file or to the article, if it links at
+  // all. The base URL stands for the article in the rendered reader page,
+  // whose own location is about:blank.
   function isTeaser(img) {
     const link = img.closest("a[href]");
-    return Boolean(link) && !IMAGE_FILE.test(link.pathname) && link.pathname !== location.pathname;
+    const article = new URL(document.baseURI).pathname;
+    return Boolean(link) && !IMAGE_FILE.test(link.pathname) && link.pathname !== article;
   }
 
+  // Counts loaded images of figure size that are not teasers. An image that
+  // never loaded in the page cannot be missing from the article.
   function contentImageCount(root) {
     return [...root.querySelectorAll("img")].filter((img) => {
       const box = img.getBoundingClientRect();
-      return box.width >= MIN_IMAGE_WIDTH && box.height >= MIN_IMAGE_HEIGHT && !isTeaser(img);
+      const loaded = img.complete && img.naturalWidth > 0;
+      return loaded && box.width >= MIN_IMAGE_WIDTH && box.height >= MIN_IMAGE_HEIGHT && !isTeaser(img);
     }).length;
   }
 
-  // Returns the page's main content area.
+  // Returns the page's main content area. A page can have small <article>
+  // teasers and a <main> that also wraps comments and footers. The content
+  // area is the smallest <article> or <main> with 90% of the largest's text.
   function mainArea() {
-    return document.querySelector("article") || document.querySelector("main, [role=main]") || document.body;
+    const found = [...document.querySelectorAll("article, main, [role=main]")].map((el) => [el, textLength(el)]);
+    if (!found.length) return document.body;
+    const [largest, most] = found.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const inside = found.filter(([el, text]) => largest.contains(el) && text >= 0.9 * most);
+    return inside.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
   }
 
   function stats(selector) {
@@ -72,21 +90,42 @@ window.__webpdf = (() => {
     return { images: contentImageCount(root), text: textLength(root) };
   }
 
-  // Fixed and sticky elements repeat on every printed page or cover content.
-  function removeFixed() {
-    let removed = 0;
+  // Makes the page one document that scrolls and prints top to bottom.
+  // Fixed elements repeat on every printed page or cover content. They go,
+  // except one that has most of the text, which is the page itself in an
+  // app-style layout. Sticky elements, such as table headers, print once in
+  // place. Inner scroll areas would print only their visible part.
+  function flattenLayout() {
+    const counts = { removed: 0, unpinned: 0, unscrolled: 0 };
+    const pageText = textLength(document.body);
+    const style = document.createElement("style");
+    style.textContent = "html, body { height: auto !important; overflow: visible !important; }";
+    document.head.append(style);
     for (const el of document.querySelectorAll("body *")) {
-      const position = getComputedStyle(el).position;
-      if (position === "fixed" || position === "sticky") {
+      const { position } = getComputedStyle(el);
+      if (position === "fixed" && textLength(el) < pageText / 2) {
         el.remove();
-        removed++;
+        counts.removed++;
+      } else if (position === "fixed" || position === "sticky") {
+        el.style.setProperty("position", "static", "important");
+        counts.unpinned++;
       }
     }
-    return removed;
+    for (const el of document.querySelectorAll("body *")) {
+      const { overflowY } = getComputedStyle(el);
+      if ((overflowY === "auto" || overflowY === "scroll") && el.scrollHeight > el.clientHeight + 1) {
+        el.style.setProperty("overflow", "visible", "important");
+        el.style.setProperty("height", "auto", "important");
+        el.style.setProperty("max-height", "none", "important");
+        counts.unscrolled++;
+      }
+    }
+    return counts;
   }
 
-  // Readability drops a figure whose caption is mostly link text. It sees
-  // caption links as marked spans, and restoreCaptionLinks turns them back.
+  // Readability drops a figure whose caption is mostly link text. While it
+  // runs, caption links are marked spans. restoreCaptionLinks turns them back
+  // into links.
   function hideCaptionLinks(root) {
     for (const link of root.querySelectorAll("figcaption a[href]")) {
       const span = root.createElement("span");
@@ -107,12 +146,13 @@ window.__webpdf = (() => {
 
   // MathJax and KaTeX draw equations with CSS that the article loses. Each
   // equation becomes the MathML copy the renderer keeps for screen readers,
-  // which Chromium draws without any CSS. querySelectorAll lists outer
-  // wrappers first. A wrapper inside a replaced one is detached and skipped.
+  // which Chromium draws without any CSS.
   const MATH_WRAPPERS = "mjx-container, .katex-display, .katex, .MathJax_Display, .MathJax";
 
   function useMathML(root) {
     for (const wrapper of root.querySelectorAll(MATH_WRAPPERS)) {
+      // querySelectorAll lists outer wrappers first. A wrapper inside a
+      // replaced one is detached and skipped.
       const math = wrapper.isConnected && wrapper.querySelector("math");
       if (!math) continue;
       const block =
@@ -127,7 +167,7 @@ window.__webpdf = (() => {
   let article = null;
 
   // Runs Readability on a copy of the page, keeps the article for
-  // finishArticle, and returns its metadata and the image sources to embed.
+  // finishArticle, and returns its metadata and the image sources.
   function extract() {
     const copy = document.cloneNode(true);
     hideCaptionLinks(copy);
@@ -139,7 +179,8 @@ window.__webpdf = (() => {
     restoreCaptionLinks(article.content);
     const images = [...article.content.querySelectorAll("img")].map((img) => {
       const picture = img.closest("picture");
-      const sources = picture ? [...picture.querySelectorAll("source")] : [];
+      // A <source> with a media query is a crop for another screen size.
+      const sources = picture ? [...picture.querySelectorAll("source:not([media])")] : [];
       const srcsets = [img, ...sources].map((el) => el.getAttribute("srcset")).filter(Boolean);
       return { src: img.getAttribute("src") || "", srcsets };
     });
@@ -152,7 +193,8 @@ window.__webpdf = (() => {
   }
 
   // Replaces each image source with srcs[i] and returns the article HTML.
-  // Without srcset and sizes, the renderer has a single source to load.
+  // Chromium prefers a srcset candidate to src, which would bypass the
+  // embedded data URI.
   // Without width and height, an image never renders above its natural size.
   function finishArticle(srcs) {
     const images = [...article.content.querySelectorAll("img")];
@@ -170,10 +212,9 @@ window.__webpdf = (() => {
   return {
     prepareImages,
     scrollThrough,
-    pendingImages,
-    brokenImages,
+    imageStatus,
     stats,
-    removeFixed,
+    flattenLayout,
     extract,
     finishArticle,
   };

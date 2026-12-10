@@ -1,39 +1,38 @@
+import unicodedata
 from datetime import date
 
-from webpdf.naming import pdf_stem, sanitize, write_new
+import pytest
+
+from webpdf.naming import MAX_TITLE_BYTES, pdf_stem, sanitize, write_new_pdf
 
 
-def test_sanitize_keeps_allowed_characters():
-    assert sanitize("GPT-4.5 vs. Llama_3") == "GPT-4.5 vs. Llama_3"
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("GPT-4.5 vs. Llama_3", "GPT-4.5 vs. Llama_3"),
+        ("LLMs: a/b <test>?", "LLMs a b test"),
+        ("Café über", "Café über"),
+        (unicodedata.normalize("NFD", "Résumé"), "Résumé"),
+        ("हिन्दी में", "हिन्दी में"),
+        ("Title...", "Title"),
+        ("???", "untitled"),
+    ],
+)
+def test_sanitize(title, expected):
+    assert sanitize(title) == expected
 
 
-def test_sanitize_replaces_other_characters_with_spaces():
-    assert sanitize("LLMs: a/b <test>?") == "LLMs a b test"
-
-
-def test_sanitize_keeps_non_ascii_letters():
-    assert sanitize("Café über") == "Café über"
-
-
-def test_sanitize_strips_leading_dots():
-    assert sanitize("...hidden") == "hidden"
-
-
-def test_sanitize_falls_back_when_nothing_is_left():
-    assert sanitize("???") == "untitled"
-
-
-def test_sanitize_truncates_long_titles():
-    assert len(sanitize("x" * 500)) <= 150
+def test_sanitize_truncates_by_bytes():
+    name = sanitize("語" * 500)
+    assert len(name.encode()) <= MAX_TITLE_BYTES
+    assert name == "語" * len(name)
 
 
 def test_pdf_stem_prefixes_date():
     assert pdf_stem("A: B", date(2026, 12, 10)) == "2026-12-10 A B"
 
 
-def test_write_new_adds_suffix_on_collision(tmp_path):
-    first = write_new(tmp_path, "stem", ".pdf", b"1")
-    second = write_new(tmp_path, "stem", ".pdf", b"2")
-    third = write_new(tmp_path, "stem", ".pdf", b"3")
-    assert [p.name for p in (first, second, third)] == ["stem.pdf", "stem 2.pdf", "stem 3.pdf"]
-    assert first.read_bytes() == b"1"
+def test_write_new_pdf_adds_suffix_on_collision(tmp_path):
+    paths = [write_new_pdf(tmp_path, "stem", data) for data in (b"1", b"2", b"3")]
+    assert [p.name for p in paths] == ["stem.pdf", "stem 2.pdf", "stem 3.pdf"]
+    assert paths[0].read_bytes() == b"1"

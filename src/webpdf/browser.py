@@ -7,10 +7,8 @@ from playwright.sync_api import BrowserContext, Playwright
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LOGIN_URL = "https://substack.com/sign-in"
 
-
-def open_context(pw: Playwright, profile: Path, headless: bool = True) -> BrowserContext:
+def open_context(pw: Playwright, profile: Path, *, headless: bool) -> BrowserContext:
     """Launch Chromium with the given profile folder."""
     # channel="chromium" runs headless with the same full Chromium build as
     # the visible login window, which wrote the profile.
@@ -29,6 +27,7 @@ def login(pw: Playwright, profile: Path, url: str) -> None:
     context = open_context(pw, profile, headless=False)
     page = context.pages[0] if context.pages else context.new_page()
     page.goto(url)
-    log.warning("Sign in, then close the browser window to continue.")
+    log.info("Sign in, then close the browser window to continue.")
     page.wait_for_event("close", timeout=0)
     context.close()
+    log.info("Session saved in %s", profile)
