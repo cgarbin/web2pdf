@@ -24,8 +24,10 @@ def render_pdf(page: Page, layout: Layout) -> bytes:
     page.emulate_media(media="print")
     margin = PAGED_MARGIN if layout == "paged" else f"{SINGLE_MARGIN_PX}px"
     # The margins are set in CSS so that they override a site's own @page
-    # rule, which would otherwise change the page count.
-    page.add_style_tag(content=f"{read_asset('print.css')}\n@page {{ margin: {margin} !important; }}")
+    # rule, which would otherwise change the page count. The page has the
+    # webpdf helpers installed.
+    css = f"{read_asset('print.css')}\n@page {{ margin: {margin} !important; }}"
+    page.evaluate("css => __webpdf.addStyleSheet(css)", css)
     if layout == "paged":
         return page.pdf(format="Letter", print_background=True)
     width, height = _single_page_size(page)

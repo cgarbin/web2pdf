@@ -2,23 +2,25 @@ import pytest
 
 from webpdf.reader import may_fetch
 
-# IP literals and localhost resolve without DNS.
-WEB_PAGE = "https://8.8.8.8/post"
+WEB_PAGE = "https://example.com/post"
 LOCAL_PAGE = "http://127.0.0.1/post"
+FILE_PAGE = "file:///Users/me/post.html"
 
 
+# Image hosts are IP literals and localhost, which resolve without DNS.
 @pytest.mark.parametrize(
-    ("image", "page", "allowed"),
+    ("image", "page", "page_is_local", "allowed"),
     [
-        ("https://8.8.4.4/a.png", WEB_PAGE, True),
-        ("file:///Users/me/a.png", WEB_PAGE, False),
-        ("file:///Users/me/a.png", "file:///Users/me/post.html", True),
-        ("http://127.0.0.1/a.png", WEB_PAGE, False),
-        ("http://localhost/a.png", WEB_PAGE, False),
-        ("http://192.168.1.1/a.png", WEB_PAGE, False),
-        ("http://127.0.0.1/a.png", LOCAL_PAGE, True),
-        ("ftp://8.8.4.4/a.png", WEB_PAGE, False),
+        ("https://8.8.4.4/a.png", WEB_PAGE, False, True),
+        ("file:///Users/me/a.png", WEB_PAGE, False, False),
+        ("file:///Users/me/a.png", FILE_PAGE, True, True),
+        ("http://127.0.0.1/a.png", WEB_PAGE, False, False),
+        ("http://localhost/a.png", WEB_PAGE, False, False),
+        ("http://192.168.1.1/a.png", WEB_PAGE, False, False),
+        ("http://100.100.1.1/a.png", WEB_PAGE, False, False),
+        ("http://127.0.0.1/a.png", LOCAL_PAGE, True, True),
+        ("ftp://8.8.4.4/a.png", WEB_PAGE, False, False),
     ],
 )
-def test_may_fetch(image, page, allowed):
-    assert may_fetch(image, page) == allowed
+def test_may_fetch(image, page, page_is_local, allowed):
+    assert may_fetch(image, page, page_is_local) == allowed

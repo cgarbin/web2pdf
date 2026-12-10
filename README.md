@@ -91,6 +91,8 @@ The template and the CSS are in `src/webpdf/assets/`. Running `uv run webpdf` fr
 - In the paged layout, a code block or figure taller than a page breaks across pages.
 - Equations drawn by MathJax 2 without its screen-reader MathML, or left as raw TeX for a script to render, are lost in reader mode. Use `--mode page`.
 - An image that never responds delays its URL by up to about 80 seconds before webpdf prints without it.
+- Chromium's sandbox must be available. It is on macOS. In Docker, as root, or on Linux systems that restrict user namespaces, Chromium does not start.
+- On a site that enforces Trusted Types, reader mode extracts the article from a copy of the page's HTML. A copy loses structures that only the page's scripts can build, so the article can keep extra items, such as teaser cards for other posts.
 
 ## How it works
 
@@ -113,11 +115,19 @@ The single layout sizes one page to the content. Long articles exceed the maximu
 
 ### Security
 
-webpdf runs every page in Chromium with its sandbox on, as a browser would. It injects its own scripts through the DevTools protocol, which leaves each site's Content Security Policy in force. The Python side only reads values from the page: titles become file names that cannot leave the output folder, and the title, byline, and URL are escaped in the reader template.
+webpdf runs every page in Chromium with its sandbox on, as a browser would. It injects its own scripts and styles through the DevTools protocol and constructed style sheets, which leaves each site's Content Security Policy in force. The Python side only reads values from the page: titles become file names that cannot leave the output folder, and the title, byline, and URL are escaped in the reader template.
 
-- **Local files and hosts.** webpdf reads local images only for a page loaded from `file:`, and images from loopback or private network addresses only for a page on such an address. A web page cannot copy your files or your router's pages into a PDF.
-- **Active content.** The reader page and the `--html` file contain no scripts, event handlers, `javascript:` links, or embedded frames. A frame becomes a link to its source.
+In reader mode:
+
+- **Local files and hosts.** webpdf reads local images only for a page loaded from `file:`, and images from addresses outside the public internet (loopback, private, link-local, carrier-grade NAT) only for a page served from such an address. It checks every redirect of an image download. A web page cannot copy your files or your router's pages into a PDF.
+- **Active content.** The reader page and the `--html` file contain no scripts, event handlers, SVG animations, or links other than `http`, `https`, and `mailto`. A frame becomes a link to its source.
+
+In page mode, the PDF is the site's own page, with whatever it loads, as your browser would show it. The `--html` file is the site's page too, scripts included.
+
+In both modes:
+
 - **Sessions.** Every page you convert runs in the same browser profile, which keeps the sessions from `--login`. A page can send requests to those sites with your cookies, as it could in your usual browser.
+- **DNS rebinding.** webpdf resolves an image's host to check its address. The download resolves it again. A host that answers with a public address first and a private one second gets past the check.
 
 ### Test results
 

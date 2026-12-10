@@ -35,13 +35,18 @@ SAMPLE_PDF = sample_pdf()
 
 PARAGRAPH = "<p>" + "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 8 + "</p>"
 # An article with active content and a local image, served with a CSP that
-# allows no scripts.
+# allows no scripts or inline styles and enforces Trusted Types.
+HOSTILE_CSP = "script-src 'none'; style-src 'self'; require-trusted-types-for 'script'"
 HOSTILE_PAGE = f"""<html><head><title>Hostile</title></head><body><article><h1>Hostile</h1>
 {PARAGRAPH * 6}
 <img src="{(FIXTURE / "figure1-424.png").as_uri()}">
 <p onmouseover="document.title = 'hacked'">Hover text.</p>
+<p><a href="jav&#x09;ascript:document.title = 'hacked'">A disguised script link.</a></p>
+<svg width="200" height="20"><a><animate attributeName="href" to="javascript:void 0"/>
+<text x="0" y="15">An animated link.</text></a></svg>
 <iframe src="http://example.invalid/"></iframe>
 {PARAGRAPH * 6}
+<p>The hostile page ends here.</p>
 </article></body></html>""".encode()
 
 
@@ -53,7 +58,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
         if self.path == "/hostile.html":
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Security-Policy", "script-src 'none'")
+            self.send_header("Content-Security-Policy", HOSTILE_CSP)
             self.end_headers()
             self.wfile.write(HOSTILE_PAGE)
             return None
@@ -143,3 +148,10 @@ def test_hostile_page_loses_local_files_and_active_content(context, server, tmp_
     html = path.with_suffix(".html").read_text()
     assert "onmouseover" not in html
     assert "<iframe" not in html
+    assert "<animate" not in html
+    assert "ascript:" not in html
+
+
+def test_hostile_page_prints_in_page_mode(context, server, tmp_path):
+    path = convert(context, server + "hostile.html", tmp_path, mode="page", layout="single", save_html=False)
+    assert pages_with(pymupdf.open(path), "The hostile page ends here.")

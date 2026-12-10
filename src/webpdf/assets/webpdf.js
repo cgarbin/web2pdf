@@ -95,6 +95,14 @@ window.__webpdf = (() => {
     return { images: contentImageCount(root), text: textLength(root) };
   }
 
+  // Adds CSS to the page. A constructed style sheet applies even on sites
+  // whose Content Security Policy blocks <style> elements.
+  function addStyleSheet(css) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+
   // Makes the page one document that scrolls and prints top to bottom.
   // Fixed elements repeat on every printed page or cover content. They go,
   // except one that has most of the text, which is the page itself in an
@@ -103,9 +111,7 @@ window.__webpdf = (() => {
   function flattenLayout() {
     const counts = { removed: 0, unpinned: 0, unscrolled: 0 };
     const pageText = textLength(document.body);
-    const style = document.createElement("style");
-    style.textContent = "html, body { height: auto !important; overflow: visible !important; }";
-    document.head.append(style);
+    addStyleSheet("html, body { height: auto !important; overflow: visible !important; }");
     for (const el of document.querySelectorAll("body *")) {
       const { position } = getComputedStyle(el);
       if (position === "fixed" && textLength(el) < pageText / 2) {
@@ -170,11 +176,36 @@ window.__webpdf = (() => {
   }
 
   let article = null;
+  let articleUrl = null;
 
-  // Runs Readability on a copy of the page, keeps the article for
-  // finishArticle, and returns its metadata and the image sources.
-  function extract() {
-    const copy = document.cloneNode(true);
+  // True if the page enforces Trusted Types, which blocks assigning HTML
+  // strings, as Readability does internally.
+  function requiresTrustedTypes() {
+    try {
+      document.createElement("div").innerHTML = "";
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  // Parses html, the serialized page at url, into a document of its own.
+  function parsePage(html, url) {
+    const copy = new DOMParser().parseFromString(html, "text/html");
+    // A parsed document has no URL of its own. Its <base>, resolved against
+    // the page URL, makes links and images resolve as they did in the page.
+    const base = copy.querySelector("base[href]") ?? copy.head.appendChild(copy.createElement("base"));
+    base.href = new URL(base.getAttribute("href") ?? "", url).href;
+    return copy;
+  }
+
+  // Runs Readability on a copy of the page at url, keeps the article for
+  // finishArticle, and returns its metadata and the image sources. The copy
+  // is a clone of this document, or, when html is given, that serialized
+  // page parsed again.
+  function extract(url, html = null) {
+    const copy = html === null ? document.cloneNode(true) : parsePage(html, url);
+    articleUrl = url;
     hideCaptionLinks(copy);
     useMathML(copy);
     const result = new Readability(copy).parse();
@@ -197,14 +228,28 @@ window.__webpdf = (() => {
     };
   }
 
-  // Readability removes <script> elements and javascript: links, but keeps
-  // event handler attributes and embedded frames. They would run in the
-  // reader page and in a saved --html file. A frame becomes a link to its
-  // source so that an embedded video still shows where it was.
-  const SCRIPT_URL = /^\s*javascript:/i;
+  // Readability removes <script> elements and plain javascript: links, but
+  // keeps event handler attributes, embedded frames, disguised script URLs
+  // such as "jav&#x09;ascript:", and SVG animations that can set a link at
+  // run time. They would run in the reader page and in a saved --html file.
+  // A frame becomes a link to its source so that an embedded video still
+  // shows where it was.
   const URL_ATTRIBUTES = new Set(["href", "src", "xlink:href", "action", "formaction", "data"]);
+  const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
+
+  // The URL parser drops the tabs, newlines, and control characters that
+  // browsers ignore in a scheme, so a disguised script URL shows its real scheme.
+  function isSafeUrl(el, name, value) {
+    try {
+      const { protocol } = new URL(value, articleUrl);
+      return SAFE_SCHEMES.has(protocol) || (protocol === "data:" && el.tagName === "IMG" && name === "src");
+    } catch {
+      return false;
+    }
+  }
 
   function removeActiveContent(root) {
+    for (const animation of root.querySelectorAll("animate, set")) animation.remove();
     for (const frame of root.querySelectorAll("iframe, frame, object, embed")) {
       const source = frame.getAttribute("src") || frame.getAttribute("data") || "";
       const link = document.createElement("a");
@@ -216,7 +261,7 @@ window.__webpdf = (() => {
     }
     for (const el of root.querySelectorAll("*")) {
       for (const { name, value } of [...el.attributes]) {
-        if (name.startsWith("on") || (URL_ATTRIBUTES.has(name) && SCRIPT_URL.test(value))) {
+        if (name.startsWith("on") || (URL_ATTRIBUTES.has(name) && !isSafeUrl(el, name, value))) {
           el.removeAttribute(name);
         }
       }
@@ -251,6 +296,8 @@ window.__webpdf = (() => {
     imageStatus,
     stats,
     flattenLayout,
+    addStyleSheet,
+    requiresTrustedTypes,
     extract,
     finishArticle,
   };
