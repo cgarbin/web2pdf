@@ -1,8 +1,9 @@
 """Convert a saved Substack page in both modes and both layouts, with the network blocked.
 
 The fixture is a server-rendered Substack post, trimmed to three figures (two
-with loading="lazy"), one code block, and a teaser card. Each figure has a 424w
-and an 848w file in its srcset.
+with loading="lazy"), one code block, and a teaser card. Its words, code, and
+figures are placeholders, in the original markup. Each figure has a 424w and
+an 848w file in its srcset.
 """
 
 import functools
