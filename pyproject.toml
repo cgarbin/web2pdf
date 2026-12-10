@@ -1,0 +1,40 @@
+[project]
+name = "webpdf"
+version = "0.1.0"
+description = "Save web articles as PDFs with every figure and code block intact"
+readme = "README.md"
+authors = [
+    { name = "Christian Garbin", email = "garbin.christian@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "playwright>=1.65.3",
+]
+
+[project.scripts]
+webpdf = "webpdf.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pymupdf<2.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # PyMuPDF's SWIG bindings on Python 3.15.
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+    "ignore:.*ByteString.* deprecated:DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

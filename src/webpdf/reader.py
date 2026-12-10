@@ -1,0 +1,147 @@
+"""Reader mode: extract the article with Readability.js and render it in the tool's template."""
+
+import base64
+import html
+import logging
+from dataclasses import dataclass
+from datetime import date
+from string import Template
+from urllib.parse import urljoin
+
+from playwright.sync_api import BrowserContext, Page
+from playwright.sync_api import Error as PlaywrightError
+
+from webpdf.resources import read_asset
+
+log = logging.getLogger(__name__)
+
+# Tuned on the test articles. See the README.
+MIN_TEXT_RATIO = 0.85
+
+
+@dataclass(frozen=True)
+class Article:
+    title: str
+    byline: str | None
+    published: str | None
+    html: str
+
+
+@dataclass(frozen=True)
+class ContentStats:
+    images: int
+    text: int
+
+
+def parse_srcset(value: str) -> list[tuple[str, str]]:
+    """Split a srcset into (url, descriptor) pairs, with "" for no descriptor.
+
+    Follows the HTML parsing rules, where a URL ends at whitespace and commas
+    inside a URL belong to it. Substack's image URLs contain commas.
+    """
+    candidates = []
+    pos, end = 0, len(value)
+    while pos < end:
+        while pos < end and (value[pos].isspace() or value[pos] == ","):
+            pos += 1
+        start = pos
+        while pos < end and not value[pos].isspace():
+            pos += 1
+        url = value[start:pos]
+        if not url:
+            break
+        if url.endswith(","):
+            candidates.append((url.rstrip(","), ""))
+            continue
+        start = pos
+        while pos < end and value[pos] != ",":
+            pos += 1
+        candidates.append((url, value[start:pos].strip()))
+    return candidates
+
+
+def _size_key(descriptor: str) -> tuple[int, float]:
+    # Width descriptors outrank density descriptors: 1456w says more about
+    # the file size than 2x does.
+    try:
+        if descriptor.endswith("w"):
+            return (1, float(descriptor[:-1]))
+        if descriptor.endswith("x"):
+            return (0, float(descriptor[:-1]))
+    except ValueError:
+        pass
+    return (0, 1.0)
+
+
+def best_image_url(srcsets: list[str], src: str, base_url: str) -> str | None:
+    """Returns the absolute URL of the largest candidate in srcsets, else of src."""
+    candidates = [c for srcset in srcsets for c in parse_srcset(srcset)]
+    if candidates:
+        url, _ = max(candidates, key=lambda c: _size_key(c[1]))
+        return urljoin(base_url, url)
+    return urljoin(base_url, src) if src else None
+
+
+def content_check(
+    page: ContentStats, article: ContentStats, min_text_ratio: float = MIN_TEXT_RATIO
+) -> str | None:
+    """Returns a warning if the article lost images or text from the page, else None."""
+    if article.images >= page.images and article.text >= min_text_ratio * page.text:
+        return None
+    ratio = article.text / page.text if page.text else 0
+    return (
+        f"the extracted article has {article.images} of {page.images} images and "
+        f"{article.text:,} of {page.text:,} text characters ({ratio:.0%}). "
+        "Content may be missing. Try --mode page."
+    )
+
+
+def extract(page: Page) -> Article:
+    """Run Readability.js on the loaded page and embed every article image."""
+    page.add_script_tag(content=read_asset("readability.js"))
+    result = page.evaluate("__webpdf.extract()")
+    if result is None:
+        raise RuntimeError("Readability found no article in the page. Try --mode page.")
+    srcs = [_embed(page.context, img, page.url) for img in result["images"]]
+    return Article(
+        title=result["title"] or page.title(),
+        byline=result["byline"],
+        published=result["published"],
+        html=page.evaluate("srcs => __webpdf.finishArticle(srcs)", srcs),
+    )
+
+
+def _embed(context: BrowserContext, image: dict, base_url: str) -> str | None:
+    """Returns a data URI for the image, or its absolute URL if the download fails."""
+    url = best_image_url(image["srcsets"], image["src"], base_url)
+    if url is None or url.startswith("data:"):
+        return url
+    try:
+        # The browser context's request client sends the context's cookies,
+        # so images in paid posts download with the user's session.
+        response = context.request.get(url, headers={"Referer": base_url})
+    except PlaywrightError as e:
+        log.warning("could not download image %s: %s", url, e)
+        return url
+    content_type = response.headers.get("content-type", "").split(";")[0].strip()
+    if not response.ok or not content_type.startswith("image/"):
+        log.warning("could not download image %s: HTTP %d, %s", url, response.status, content_type)
+        return url
+    return f"data:{content_type};base64,{base64.b64encode(response.body()).decode()}"
+
+
+def render_html(article: Article, url: str, today: date) -> str:
+    """Fill the HTML template with the article and its header."""
+    meta = [f"By {article.byline}" if article.byline else None]
+    if article.published:
+        # Readability returns an ISO 8601 timestamp. The date is enough.
+        meta.append(f"Published {article.published[:10]}")
+    meta.append(f"Saved {today:%Y-%m-%d}")
+    meta_html = "\n".join(f"<p>{html.escape(m)}</p>" for m in meta if m)
+    return Template(read_asset("template.html")).substitute(
+        title=html.escape(article.title),
+        url=html.escape(url),
+        meta=meta_html,
+        css=read_asset("reader.css"),
+        content=article.html,
+    )

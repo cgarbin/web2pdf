@@ -1,0 +1,21 @@
+/* Injected into every page before printing, in both modes. */
+
+pre, figure, img, table, blockquote {
+  break-inside: avoid;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  break-after: avoid;
+}
+
+/* Sites often put code in scrolling boxes, which print cut off at the right edge. */
+pre, pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
