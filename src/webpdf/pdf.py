@@ -13,7 +13,8 @@ type Layout = Literal["single", "paged"]
 
 CSS_PX_PER_INCH = 96
 CONTENT_WIDTH_PX = 800
-MARGIN_PX = 40
+SINGLE_MARGIN_PX = 40
+PAGED_MARGIN = "0.5in"
 # Acrobat's maximum page size is 200 inches (14,400 points).
 MAX_PAGE_HEIGHT_PX = 200 * CSS_PX_PER_INCH
 
@@ -21,35 +22,27 @@ MAX_PAGE_HEIGHT_PX = 200 * CSS_PX_PER_INCH
 def render_pdf(page: Page, layout: Layout) -> bytes:
     """Apply the print CSS and return the page as PDF bytes."""
     page.emulate_media(media="print")
-    page.add_style_tag(content=read_asset("print.css"))
+    margin = PAGED_MARGIN if layout == "paged" else f"{SINGLE_MARGIN_PX}px"
+    # The margins are set in CSS so that they override a site's own @page
+    # rule, which would otherwise change the page count.
+    page.add_style_tag(content=f"{read_asset('print.css')}\n@page {{ margin: {margin} !important; }}")
     if layout == "paged":
-        margin = "0.5in"
-        return page.pdf(
-            format="Letter",
-            margin={"top": margin, "bottom": margin, "left": margin, "right": margin},
-            print_background=True,
-        )
-    return _single_page(page)
+        return page.pdf(format="Letter", print_background=True)
+    width, height = _single_page_size(page)
+    return page.pdf(width=width, height=height, print_background=True)
 
 
-def _single_page(page: Page) -> bytes:
+def _single_page_size(page: Page) -> tuple[str, str]:
     # Chromium lays out the PDF at the page width minus the margins. A
     # viewport of the same width makes the measured height match the PDF.
     page.set_viewport_size({"width": CONTENT_WIDTH_PX, "height": 1000})
-    content_height = page.evaluate("document.documentElement.scrollHeight")
-    height = content_height + 2 * MARGIN_PX
+    height = page.evaluate("document.documentElement.scrollHeight") + 2 * SINGLE_MARGIN_PX
     if height > MAX_PAGE_HEIGHT_PX:
-        log.warning(
+        log.debug(
             "content is %.0f in tall, over the %d in page limit. Splitting into pages of %d in",
             height / CSS_PX_PER_INCH,
             MAX_PAGE_HEIGHT_PX // CSS_PX_PER_INCH,
             MAX_PAGE_HEIGHT_PX // CSS_PX_PER_INCH,
         )
         height = MAX_PAGE_HEIGHT_PX
-    margin = f"{MARGIN_PX}px"
-    return page.pdf(
-        width=f"{CONTENT_WIDTH_PX + 2 * MARGIN_PX}px",
-        height=f"{height}px",
-        margin={"top": margin, "bottom": margin, "left": margin, "right": margin},
-        print_background=True,
-    )
+    return f"{CONTENT_WIDTH_PX + 2 * SINGLE_MARGIN_PX}px", f"{height}px"
