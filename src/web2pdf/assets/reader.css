@@ -17,25 +17,25 @@ a {
   color: #1a5fb4;
 }
 
-.webpdf-header {
+.web2pdf-header {
   border-bottom: 1px solid #ccc;
   margin-bottom: 1.5em;
   padding-bottom: 0.75em;
 }
 
-.webpdf-header h1 {
+.web2pdf-header h1 {
   font-size: 1.9em;
   line-height: 1.2;
   margin: 0 0 0.4em;
 }
 
-.webpdf-header p {
+.web2pdf-header p {
   margin: 0.2em 0;
   color: #555;
   font-size: 0.9em;
 }
 
-.webpdf-source a {
+.web2pdf-source a {
   overflow-wrap: anywhere;
 }
 

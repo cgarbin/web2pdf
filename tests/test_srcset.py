@@ -1,4 +1,4 @@
-from webpdf.reader import best_image_url, parse_srcset
+from web2pdf.reader import best_image_url, parse_srcset
 
 BASE = "https://example.com/post/"
 

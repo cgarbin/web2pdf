@@ -1,6 +1,6 @@
 import pytest
 
-from webpdf.reader import ContentStats, content_check
+from web2pdf.reader import ContentStats, content_check
 
 PAGE = ContentStats(images=10, text=10_000)
 

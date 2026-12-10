@@ -153,7 +153,7 @@ wheels = [
 ]
 
 [[package]]
-name = "webpdf"
+name = "web2pdf"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

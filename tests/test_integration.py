@@ -16,7 +16,7 @@ import pymupdf
 import pytest
 from playwright.sync_api import sync_playwright
 
-from webpdf.convert import convert
+from web2pdf.convert import convert
 
 FIXTURE = Path(__file__).parent / "fixtures" / "substack"
 FIGURES = 3

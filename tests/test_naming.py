@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from webpdf.naming import MAX_TITLE_BYTES, pdf_stem, sanitize, write_new_pdf
+from web2pdf.naming import MAX_TITLE_BYTES, pdf_stem, sanitize, write_new_pdf
 
 
 @pytest.mark.parametrize(

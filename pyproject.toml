@@ -1,5 +1,5 @@
 [project]
-name = "webpdf"
+name = "web2pdf"
 version = "0.1.0"
 description = "Save web articles as PDFs with every figure, equation, and code block intact"
 readme = "README.md"
@@ -9,13 +9,13 @@ authors = [
 requires-python = ">=3.15"
 license = "MIT"
 # The vendored Readability.js is Apache-2.0.
-license-files = ["LICENSE", "src/webpdf/assets/readability-LICENSE.md"]
+license-files = ["LICENSE", "src/web2pdf/assets/readability-LICENSE.md"]
 dependencies = [
     "playwright>=1.65.3",
 ]
 
 [project.scripts]
-webpdf = "webpdf.cli:main"
+web2pdf = "web2pdf.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

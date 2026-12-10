@@ -5,7 +5,7 @@ from typing import Literal
 
 from playwright.sync_api import Page
 
-from webpdf.resources import read_asset
+from web2pdf.resources import read_asset
 
 log = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ def render_pdf(page: Page, layout: Layout) -> bytes:
     margin = PAGED_MARGIN if layout == "paged" else f"{SINGLE_MARGIN_PX}px"
     # The margins are set in CSS so that they override a site's own @page
     # rule, which would otherwise change the page count. The page has the
-    # webpdf helpers installed.
+    # web2pdf helpers installed.
     css = f"{read_asset('print.css')}\n@page {{ margin: {margin} !important; }}"
-    page.evaluate("css => __webpdf.addStyleSheet(css)", css)
+    page.evaluate("css => __web2pdf.addStyleSheet(css)", css)
     if layout == "paged":
         return page.pdf(format="Letter", print_background=True)
     width, height = _single_page_size(page)

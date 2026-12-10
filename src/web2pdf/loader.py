@@ -6,7 +6,7 @@ import time
 from playwright.sync_api import Page, Response
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from webpdf.resources import read_asset
+from web2pdf.resources import read_asset
 
 log = logging.getLogger(__name__)
 
@@ -27,8 +27,8 @@ def run_script(page: Page, source: str) -> None:
 
 
 def install_helpers(page: Page) -> None:
-    """Add the `__webpdf` helper functions to the page."""
-    run_script(page, read_asset("webpdf.js"))
+    """Add the `__web2pdf` helper functions to the page."""
+    run_script(page, read_asset("web2pdf.js"))
 
 
 def open_page(page: Page, url: str) -> Response | None:
@@ -46,11 +46,11 @@ def open_page(page: Page, url: str) -> Response | None:
 def load_images(page: Page) -> None:
     """Flatten the layout and wait until every image has loaded or failed, up to a limit."""
     install_helpers(page)
-    log.debug("layout changes: %s", page.evaluate("__webpdf.flattenLayout()"))
-    page.evaluate("__webpdf.prepareImages()")
-    page.evaluate("__webpdf.scrollThrough()")
+    log.debug("layout changes: %s", page.evaluate("__web2pdf.flattenLayout()"))
+    page.evaluate("__web2pdf.prepareImages()")
+    page.evaluate("__web2pdf.scrollThrough()")
     deadline = time.monotonic() + IMAGE_TIMEOUT_S
-    while (status := page.evaluate("__webpdf.imageStatus()"))["pending"] and time.monotonic() < deadline:
+    while (status := page.evaluate("__web2pdf.imageStatus()"))["pending"] and time.monotonic() < deadline:
         page.wait_for_timeout(250)
     for src in status["pending"]:
         log.warning("image still loading after %d s: %s", IMAGE_TIMEOUT_S, src)

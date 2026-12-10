@@ -1,6 +1,6 @@
 import pytest
 
-from webpdf.reader import may_fetch
+from web2pdf.reader import may_fetch
 
 WEB_PAGE = "https://example.com/post"
 LOCAL_PAGE = "http://127.0.0.1/post"

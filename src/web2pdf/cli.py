@@ -1,4 +1,4 @@
-"""Command-line interface: `webpdf URL [URL ...]`."""
+"""Command-line interface: `web2pdf URL [URL ...]`."""
 
 import argparse
 import logging
@@ -9,22 +9,22 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
-from webpdf import browser, config
-from webpdf.convert import convert
+from web2pdf import browser, config
+from web2pdf.convert import convert
 
-log = logging.getLogger("webpdf")
+log = logging.getLogger("web2pdf")
 
 EPILOG = """examples:
-  webpdf 'https://example.com/post?page=2&lang=en' quote URLs that contain ? or &
-  pbpaste | webpdf -                                 URLs from the clipboard, one per line
-  webpdf --from-file reading-list.txt --layout paged
-  webpdf --login https://example.com/sign-in         sign in once for later runs
+  web2pdf 'https://example.com/post?page=2&lang=en' quote URLs that contain ? or &
+  pbpaste | web2pdf -                                 URLs from the clipboard, one per line
+  web2pdf --from-file reading-list.txt --layout paged
+  web2pdf --login https://example.com/sign-in         sign in once for later runs
 """
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="webpdf",
+        prog="web2pdf",
         description="Save web articles as PDFs with every figure, equation, and code block intact.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mode",
         choices=["reader", "page"],
         default="reader",
-        help="reader (default): the article alone, in webpdf's layout. "
+        help="reader (default): the article alone, in web2pdf's layout. "
         "page: the site's own page, for when reader mode drops content",
     )
     parser.add_argument(
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="show image counts, text kept, and layout details"
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {version('webpdf')}")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {version('web2pdf')}")
     return parser
 
 
@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         out_dir = config.output_dir(args.out)
     except ValueError as e:
-        sys.exit(f"webpdf: error: {e}")
+        sys.exit(f"web2pdf: error: {e}")
 
     failed = []
     with sync_playwright() as pw:

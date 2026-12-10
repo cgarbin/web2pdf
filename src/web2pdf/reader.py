@@ -16,8 +16,8 @@ from urllib.request import url2pathname
 from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import Error as PlaywrightError
 
-from webpdf.loader import install_helpers, run_script
-from webpdf.resources import read_asset
+from web2pdf.loader import install_helpers, run_script
+from web2pdf.resources import read_asset
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ def content_check(page: ContentStats, article: ContentStats) -> str | None:
 def extract(page: Page, page_is_local: bool) -> Article:
     """Run Readability.js on the loaded page and embed every article image."""
     page_url, work, html = page.url, page, None
-    if page.evaluate("__webpdf.requiresTrustedTypes()"):
+    if page.evaluate("__web2pdf.requiresTrustedTypes()"):
         # Readability assigns HTML strings, which the page's policy blocks. It
         # runs on the serialized page in a blank page, which has no policy.
         # Serializing loses structures that only scripts can build, such as
@@ -125,11 +125,11 @@ def extract(page: Page, page_is_local: bool) -> Article:
         # run_script wraps the code in a function, which makes Readability.js's
         # top-level function local to it. The assignment makes it global again.
         run_script(work, read_asset("readability.js") + "\nwindow.Readability = Readability;")
-        result = work.evaluate("([url, html]) => __webpdf.extract(url, html)", [page_url, html])
+        result = work.evaluate("([url, html]) => __web2pdf.extract(url, html)", [page_url, html])
         if result is None:
             raise RuntimeError("Readability found no article in the page. Try --mode page.")
         srcs = [_embed(page.context, img, page_url, page_is_local) for img in result["images"]]
-        article_html = work.evaluate("srcs => __webpdf.finishArticle(srcs)", srcs)
+        article_html = work.evaluate("srcs => __web2pdf.finishArticle(srcs)", srcs)
     finally:
         if work is not page:
             work.close()
@@ -144,9 +144,9 @@ def extract(page: Page, page_is_local: bool) -> Article:
 def may_fetch(image_url: str, page_url: str, page_is_local: bool) -> bool:
     """Returns True if an image in the page at page_url may be read from image_url.
 
-    Vulnerability: every image webpdf reads is copied into the PDF. A web page
+    Vulnerability: every image web2pdf reads is copied into the PDF. A web page
     could name a local file or a router's status page as an image and have
-    webpdf copy that private data into a PDF.
+    web2pdf copy that private data into a PDF.
 
     Countermeasure: a web page may not read local files, or hosts outside the
     public internet unless the page came from such a host too. page_is_local

@@ -10,10 +10,10 @@ from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from webpdf import reader
-from webpdf.loader import install_helpers, load_images, open_page
-from webpdf.naming import pdf_stem, write_new_pdf
-from webpdf.pdf import Layout, render_pdf
+from web2pdf import reader
+from web2pdf.loader import install_helpers, load_images, open_page
+from web2pdf.naming import pdf_stem, write_new_pdf
+from web2pdf.pdf import Layout, render_pdf
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def convert(
             return _save_pdf(context, page.url, out_dir, today)
         load_images(page)
         if mode == "reader":
-            page_stats = reader.ContentStats(**page.evaluate("__webpdf.stats()"))
+            page_stats = reader.ContentStats(**page.evaluate("__web2pdf.stats()"))
             # Vulnerability: a page from a local address may embed local images
             # (see may_fetch). A site can list a private address for its own
             # name next to its public one, and a DNS check would then mark its
@@ -62,7 +62,7 @@ def convert(
             page = context.new_page()
             _set_content(page, reader.render_html(article, final_url, today))
             install_helpers(page)
-            article_stats = reader.ContentStats(**page.evaluate("__webpdf.stats('.webpdf-article')"))
+            article_stats = reader.ContentStats(**page.evaluate("__web2pdf.stats('.web2pdf-article')"))
             log.debug("the article kept %s", reader.describe(page_stats, article_stats))
             if warning := reader.content_check(page_stats, article_stats):
                 log.warning(warning)
@@ -89,7 +89,7 @@ def _save_pdf(context: BrowserContext, url: str, out_dir: Path, today: date) -> 
 def _set_content(page: Page, html: str) -> None:
     page.set_content(html, wait_until="domcontentloaded")
     try:
-        # Images embedded as data URIs load at once. An image that webpdf could
+        # Images embedded as data URIs load at once. An image that web2pdf could
         # not download still points to its URL, which may never respond.
         page.wait_for_load_state("load", timeout=RENDER_TIMEOUT_S * 1000)
     except PlaywrightTimeoutError:

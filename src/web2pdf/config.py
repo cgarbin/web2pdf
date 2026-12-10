@@ -4,11 +4,11 @@ import os
 import tomllib
 from pathlib import Path
 
-ENV_OUT = "WEBPDF_OUT"
+ENV_OUT = "WEB2PDF_OUT"
 
 
 def config_file() -> Path:
-    return Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "webpdf" / "config.toml"
+    return Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "web2pdf" / "config.toml"
 
 
 def profile_dir() -> Path:
@@ -17,7 +17,7 @@ def profile_dir() -> Path:
 
 
 def output_dir(cli_value: str | None) -> Path:
-    """Returns the output folder from cli_value, WEBPDF_OUT, or `out` in config.toml, in that order.
+    """Returns the output folder from cli_value, WEB2PDF_OUT, or `out` in config.toml, in that order.
 
     Raises ValueError with a message for the user when no folder is set or the
     folder cannot be used.

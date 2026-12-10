@@ -1,5 +1,5 @@
-// Page helpers that webpdf injects into every page it loads or renders.
-window.__webpdf = (() => {
+// Page helpers that web2pdf injects into every page it loads or renders.
+window.__web2pdf = (() => {
   "use strict";
 
   // Avatars and icons render below this size. Figures render above it.
@@ -140,16 +140,16 @@ window.__webpdf = (() => {
   function hideCaptionLinks(root) {
     for (const link of root.querySelectorAll("figcaption a[href]")) {
       const span = root.createElement("span");
-      span.dataset.webpdfHref = link.href;
+      span.dataset.web2pdfHref = link.href;
       span.append(...link.childNodes);
       link.replaceWith(span);
     }
   }
 
   function restoreCaptionLinks(root) {
-    for (const span of root.querySelectorAll("span[data-webpdf-href]")) {
+    for (const span of root.querySelectorAll("span[data-web2pdf-href]")) {
       const link = document.createElement("a");
-      link.href = span.dataset.webpdfHref;
+      link.href = span.dataset.web2pdfHref;
       link.append(...span.childNodes);
       span.replaceWith(link);
     }
@@ -231,7 +231,7 @@ window.__webpdf = (() => {
   // Vulnerability: Readability removes <script> elements and plain
   // javascript: links, but keeps event handler attributes, embedded frames,
   // disguised script URLs such as "jav&#x09;ascript:", and SVG animations
-  // that can set a link at run time. They would run when webpdf renders the
+  // that can set a link at run time. They would run when web2pdf renders the
   // article, and whenever a saved --html file is opened from disk, where the
   // site's Content Security Policy no longer applies.
   // Countermeasure: remove them, and keep only http, https, and mailto URLs,
