@@ -1,0 +1,29 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint)
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff (format)
+        entry: uv run ruff format
+        language: system
+        types: [python]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # The vendored Readability.js stays identical to upstream, and the
+        # fixture page stays as the server sent it.
+        exclude: ^(src/web2pdf/assets/readability\.js|tests/fixtures/)
+      - id: end-of-file-fixer
+        exclude: ^(src/web2pdf/assets/readability\.js|tests/fixtures/)
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+        # uv.lock may grow large but must always be committed to keep the uv environment reproducible.
+        exclude: ^uv\.lock$

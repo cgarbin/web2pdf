@@ -111,9 +111,11 @@ The code marks each countermeasure with a "Vulnerability:" and "Countermeasure:"
 
 ```bash
 uv sync
+uv run pre-commit install
 uv run pytest
-uv run ruff check . && uv run ruff format --check .
 ```
+
+The pre-commit hooks run ruff and basic file checks on every commit.
 
 [docs/test-results.md](docs/test-results.md) has the acceptance checks on real articles.
 

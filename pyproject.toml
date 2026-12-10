@@ -23,6 +23,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "pre-commit>=4.7.0",
     # PyMuPDF 2.2 depends on onnxruntime, which has no Python 3.15 wheels yet.
     "pymupdf<2.2",
     "pytest>=9.2.0",
