@@ -21,7 +21,7 @@ from webpdf.resources import read_asset
 
 log = logging.getLogger(__name__)
 
-# Tuned on the test articles. See the README.
+# Tuned on the test articles. See docs/test-results.md.
 MIN_TEXT_RATIO = 0.85
 DOWNLOAD_TIMEOUT_MS = 15_000
 MAX_REDIRECTS = 5
