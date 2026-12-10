@@ -112,6 +112,7 @@ The code marks each countermeasure with a "Vulnerability:" and "Countermeasure:"
 ```bash
 uv sync
 uv run pre-commit install
+uv run playwright install chromium
 uv run pytest
 ```
 
