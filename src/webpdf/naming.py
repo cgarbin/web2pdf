@@ -37,8 +37,8 @@ def write_new_pdf(folder: Path, stem: str, data: bytes) -> Path:
     while True:
         path = folder / f"{stem}{f' {n}' if n > 1 else ''}.pdf"
         try:
-            # Two runs saving the same title at once cannot overwrite each
-            # other's file.
+            # Mode "x" creates the file only if no file has that name, even when
+            # another run saves the same title at the same moment.
             with path.open("xb") as f:
                 f.write(data)
             return path

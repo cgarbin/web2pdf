@@ -32,24 +32,26 @@ def convert(
         try:
             response = open_page(page, url)
         except PlaywrightError as e:
-            # A server that sends a file as an attachment starts a download.
+            # Chromium raises this error when the server sends the URL as a file
+            # download, as some servers do for PDFs.
             if "Download is starting" not in e.message:
                 raise
             return _save_pdf(context, url, out_dir, today)
         if response and response.status >= 400:
             log.warning("the server returned HTTP %d. Saving the page anyway.", response.status)
         if response and response.headers.get("content-type", "").startswith("application/pdf"):
-            # Printing would capture Chromium's PDF viewer.
+            # Chromium shows a PDF in its built-in viewer, and printing that page
+            # would produce a picture of the viewer.
             return _save_pdf(context, page.url, out_dir, today)
         load_images(page)
         if mode == "reader":
             page_stats = reader.ContentStats(**page.evaluate("__webpdf.stats()"))
             article = reader.extract(page)
             title = article.title
-            # The URL after redirects, which links in the article resolve against.
+            # Links and images in the article are relative to the URL after redirects.
             final_url = page.url
             page.close()
-            # A new page runs none of the site's scripts.
+            # A fresh page, where none of the site's scripts can change the article.
             page = context.new_page()
             _set_content(page, reader.render_html(article, final_url, today))
             install_helpers(page)
@@ -80,8 +82,8 @@ def _save_pdf(context: BrowserContext, url: str, out_dir: Path, today: date) -> 
 def _set_content(page: Page, html: str) -> None:
     page.set_content(html, wait_until="domcontentloaded")
     try:
-        # Embedded images load at once. An image whose download failed keeps
-        # its URL and may never respond.
+        # Images embedded as data URIs load at once. An image that webpdf could
+        # not download still points to its URL, which may never respond.
         page.wait_for_load_state("load", timeout=RENDER_TIMEOUT_S * 1000)
     except PlaywrightTimeoutError:
         log.warning("images still loading after %d s, printing without them", RENDER_TIMEOUT_S)

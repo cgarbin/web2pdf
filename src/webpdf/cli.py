@@ -130,8 +130,8 @@ def main(argv: list[str] | None = None) -> int:
                         context, url, out_dir, mode=args.mode, layout=args.layout, save_html=args.html
                     )
                 except Exception as e:
-                    # One bad URL must not stop the rest of the batch. Playwright
-                    # appends a multi-line call log to its messages.
+                    # One bad URL must not stop the rest of the batch. Only the
+                    # first line is shown: Playwright appends a multi-line call log.
                     log.error(
                         "%s", (str(e).strip() or type(e).__name__).splitlines()[0], exc_info=args.verbose
                     )
