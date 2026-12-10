@@ -28,8 +28,8 @@ def test_sanitize_truncates_by_bytes():
     assert name == "語" * len(name)
 
 
-def test_pdf_stem_prefixes_date():
-    assert pdf_stem("A: B", date(2026, 12, 10)) == "2026-12-10 A B"
+def test_pdf_stem_appends_date():
+    assert pdf_stem("A: B", date(2026, 12, 10)) == "A B 2026-12-10"
 
 
 def test_write_new_pdf_adds_suffix_on_collision(tmp_path):

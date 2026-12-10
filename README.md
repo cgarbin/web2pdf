@@ -43,7 +43,7 @@ webpdf URL --mode page --layout paged     # the site's own page, on Letter pages
 | `--html` | Also save the printed HTML next to the PDF |
 | `-v` | Show image counts, the share of text kept, and layout details |
 
-Each PDF is named `YYYY-MM-DD <title>.pdf`, with the date it was made. webpdf never overwrites a file. It adds a number to the name instead, as in `2026-12-10 Title 2.pdf`. When one URL fails, webpdf reports the error and moves on to the next. At the end of a batch, it lists the URLs that failed. The exit code is 1 if any URL failed.
+Each PDF is named `<title> YYYY-MM-DD.pdf`, with the date it was made. webpdf never overwrites a file. It adds a number to the name instead, as in `Title 2026-12-10 2.pdf`. When one URL fails, webpdf reports the error and moves on to the next. At the end of a batch, it lists the URLs that failed. The exit code is 1 if any URL failed.
 
 ### Output folder
 

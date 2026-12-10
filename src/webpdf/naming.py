@@ -22,13 +22,13 @@ def sanitize(title: str) -> str:
     kept = "".join(c if _keep(c) else " " for c in title)
     name = re.sub(r"\s+", " ", kept)
     name = name.encode()[:MAX_TITLE_BYTES].decode(errors="ignore")
-    # A trailing dot would sit against the extension, as in "title..pdf".
+    # Leading dots would hide the file in Finder.
     return name.strip(" .") or "untitled"
 
 
 def pdf_stem(title: str, today: date) -> str:
-    """Returns the file name without extension: `YYYY-MM-DD <title>`."""
-    return f"{today:%Y-%m-%d} {sanitize(title)}"
+    """Returns the file name without extension: `<title> YYYY-MM-DD`."""
+    return f"{sanitize(title)} {today:%Y-%m-%d}"
 
 
 def write_new_pdf(folder: Path, stem: str, data: bytes) -> Path:
