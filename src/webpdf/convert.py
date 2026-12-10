@@ -7,6 +7,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from playwright.sync_api import BrowserContext, Page
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from webpdf import reader
@@ -28,22 +29,29 @@ def convert(
     today = date.today()
     page = context.new_page()
     try:
-        response = open_page(page, url)
+        try:
+            response = open_page(page, url)
+        except PlaywrightError as e:
+            # A server that sends a file as an attachment starts a download.
+            if "Download is starting" not in e.message:
+                raise
+            return _save_pdf(context, url, out_dir, today)
         if response and response.status >= 400:
             log.warning("the server returned HTTP %d. Saving the page anyway.", response.status)
         if response and response.headers.get("content-type", "").startswith("application/pdf"):
             # Printing would capture Chromium's PDF viewer.
-            title = PurePosixPath(urlparse(page.url).path).stem
-            return write_new_pdf(out_dir, pdf_stem(title, today), context.request.get(page.url).body())
+            return _save_pdf(context, page.url, out_dir, today)
         load_images(page)
         if mode == "reader":
             page_stats = reader.ContentStats(**page.evaluate("__webpdf.stats()"))
             article = reader.extract(page)
             title = article.title
+            # The URL after redirects, which links in the article resolve against.
+            final_url = page.url
             page.close()
             # A new page runs none of the site's scripts.
             page = context.new_page()
-            _set_content(page, reader.render_html(article, url, today))
+            _set_content(page, reader.render_html(article, final_url, today))
             install_helpers(page)
             article_stats = reader.ContentStats(**page.evaluate("__webpdf.stats('.webpdf-article')"))
             log.debug("the article kept %s", reader.describe(page_stats, article_stats))
@@ -57,6 +65,16 @@ def convert(
         return path
     finally:
         page.close()
+
+
+def _save_pdf(context: BrowserContext, url: str, out_dir: Path, today: date) -> Path:
+    """Download the PDF at url into out_dir, named after the last part of its path."""
+    response = context.request.get(url)
+    content_type = response.headers.get("content-type", "")
+    if not response.ok or not content_type.startswith("application/pdf"):
+        raise RuntimeError(f"could not download the PDF: HTTP {response.status}, {content_type or 'no type'}")
+    title = PurePosixPath(urlparse(url).path).stem
+    return write_new_pdf(out_dir, pdf_stem(title, today), response.body())
 
 
 def _set_content(page: Page, html: str) -> None:

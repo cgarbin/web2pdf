@@ -3,10 +3,13 @@
 import base64
 import html
 import logging
+import mimetypes
 from dataclasses import dataclass
 from datetime import date, datetime
+from pathlib import Path
 from string import Template
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
+from urllib.request import url2pathname
 
 from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import Error as PlaywrightError
@@ -119,10 +122,20 @@ def extract(page: Page) -> Article:
 
 
 def _embed(context: BrowserContext, image: dict, base_url: str) -> str | None:
-    """Returns a data URI for the image, or its absolute URL if the download fails."""
+    """Returns a data URI for the image, or its absolute URL if it cannot be read."""
     url = best_image_url(image["srcsets"], image["src"], base_url)
     if url is None or url.startswith("data:"):
         return url
+    # Playwright's request client supports only HTTP, so local images are read from disk.
+    image_data = _read_file(url) if url.startswith("file:") else _download(context, url, base_url)
+    if image_data is None:
+        return url
+    body, content_type = image_data
+    return f"data:{content_type};base64,{base64.b64encode(body).decode()}"
+
+
+def _download(context: BrowserContext, url: str, base_url: str) -> tuple[bytes, str] | None:
+    """Returns the image's bytes and content type, or None if the download fails."""
     try:
         # The context's request client sends the session cookies, which images
         # on signed-in pages need. Browsers send the page as Referer with image
@@ -131,12 +144,26 @@ def _embed(context: BrowserContext, image: dict, base_url: str) -> str | None:
     except PlaywrightError as e:
         # Playwright appends a multi-line call log to its messages.
         log.warning("could not download image %s: %s", url, e.message.splitlines()[0])
-        return url
+        return None
     content_type = response.headers.get("content-type", "").split(";")[0].strip()
     if not response.ok or not content_type.startswith("image/"):
         log.warning("could not download image %s: HTTP %d, %s", url, response.status, content_type)
-        return url
-    return f"data:{content_type};base64,{base64.b64encode(response.body()).decode()}"
+        return None
+    return response.body(), content_type
+
+
+def _read_file(url: str) -> tuple[bytes, str] | None:
+    """Returns the bytes and content type of a local image, or None if it cannot be read."""
+    path = Path(url2pathname(urlparse(url).path))
+    content_type = mimetypes.guess_type(path.name)[0] or ""
+    if not content_type.startswith("image/"):
+        log.warning("could not read image %s: not an image file", url)
+        return None
+    try:
+        return path.read_bytes(), content_type
+    except OSError as e:
+        log.warning("could not read image %s: %s", url, e.strerror)
+        return None
 
 
 def _date_only(published: str) -> str:

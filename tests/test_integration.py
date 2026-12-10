@@ -25,7 +25,29 @@ CODE_FIRST_LINE = "class TokenCounter:"
 CODE_LAST_LINE = "return sum(self.step_0(t) for t in texts)"
 
 
+def sample_pdf() -> bytes:
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "A PDF linked from an article")
+    return doc.tobytes()
+
+
+SAMPLE_PDF = sample_pdf()
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
+    """Serves the fixture, plus SAMPLE_PDF at /doc.pdf, as a download when the URL asks for it."""
+
+    def do_GET(self):
+        if not self.path.startswith("/doc.pdf"):
+            return super().do_GET()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(SAMPLE_PDF)))
+        if "attachment" in self.path:
+            self.send_header("Content-Disposition", 'attachment; filename="doc.pdf"')
+        self.end_headers()
+        self.wfile.write(SAMPLE_PDF)
+
     def log_message(self, format, *args):
         pass
 
@@ -45,7 +67,9 @@ def context(server):
         context = browser.new_context(bypass_csp=True)
         context.route(
             "**/*",
-            lambda route: route.continue_() if route.request.url.startswith(server) else route.abort(),
+            lambda route: (
+                route.continue_() if route.request.url.startswith((server, "file:")) else route.abort()
+            ),
         )
         yield context
         browser.close()
@@ -55,11 +79,16 @@ def pages_with(doc: pymupdf.Document, text: str) -> list[int]:
     return [i for i, page in enumerate(doc) if page.search_for(text)]
 
 
-# Two cases cover both modes and both layouts.
-@pytest.mark.parametrize(("mode", "layout"), [("reader", "paged"), ("page", "single")])
-def test_convert(context, server, tmp_path, caplog, mode, layout):
+# The first two cases cover both modes and both layouts. The third loads the
+# page from disk, where images cannot be downloaded over HTTP.
+@pytest.mark.parametrize(
+    ("mode", "layout", "scheme"),
+    [("reader", "paged", "http"), ("page", "single", "http"), ("reader", "single", "file")],
+)
+def test_convert(context, server, tmp_path, caplog, mode, layout, scheme):
     caplog.set_level(logging.WARNING)
-    path = convert(context, server + "index.html", tmp_path, mode=mode, layout=layout, save_html=False)
+    base = server if scheme == "http" else FIXTURE.as_uri() + "/"
+    path = convert(context, base + "index.html", tmp_path, mode=mode, layout=layout, save_html=False)
 
     doc = pymupdf.open(path)
     figure_pages = {}
@@ -79,3 +108,11 @@ def test_convert(context, server, tmp_path, caplog, mode, layout):
         text = "".join(page.get_text() for page in doc)
         assert "Subscribe" not in text
         assert "Restack" not in text
+
+
+@pytest.mark.parametrize("query", ["", "?attachment"])
+def test_pdf_url_is_saved_as_is(context, server, tmp_path, query):
+    path = convert(
+        context, f"{server}doc.pdf{query}", tmp_path, mode="reader", layout="single", save_html=False
+    )
+    assert path.read_bytes() == SAMPLE_PDF
