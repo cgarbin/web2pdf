@@ -2,17 +2,16 @@ from webpdf.reader import best_image_url, parse_srcset
 
 BASE = "https://example.com/post/"
 
-# Substack image URLs contain commas.
-SUBSTACK = (
-    "https://substackcdn.com/image/fetch/w_424,c_limit,f_auto/https%3A%2F%2Fa.png 424w, "
-    "https://substackcdn.com/image/fetch/w_1456,c_limit,f_auto/https%3A%2F%2Fa.png 1456w, "
-    "https://substackcdn.com/image/fetch/w_848,c_limit,f_auto/https%3A%2F%2Fa.png 848w"
+CDN_SRCSET = (
+    "https://cdn.example.com/image/fetch/w_424,c_limit,f_auto/https%3A%2F%2Fa.png 424w, "
+    "https://cdn.example.com/image/fetch/w_1456,c_limit,f_auto/https%3A%2F%2Fa.png 1456w, "
+    "https://cdn.example.com/image/fetch/w_848,c_limit,f_auto/https%3A%2F%2Fa.png 848w"
 )
 
 
 def test_parse_srcset_keeps_commas_inside_urls():
-    urls = [url for url, _ in parse_srcset(SUBSTACK)]
-    assert urls[1] == "https://substackcdn.com/image/fetch/w_1456,c_limit,f_auto/https%3A%2F%2Fa.png"
+    urls = [url for url, _ in parse_srcset(CDN_SRCSET)]
+    assert urls[1] == "https://cdn.example.com/image/fetch/w_1456,c_limit,f_auto/https%3A%2F%2Fa.png"
     assert len(urls) == 3
 
 
@@ -21,7 +20,7 @@ def test_parse_srcset_without_descriptor():
 
 
 def test_best_image_url_picks_largest_width():
-    assert "w_1456" in best_image_url([SUBSTACK], "small.png", BASE)
+    assert "w_1456" in best_image_url([CDN_SRCSET], "small.png", BASE)
 
 
 def test_best_image_url_picks_largest_density():
