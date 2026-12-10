@@ -7,8 +7,9 @@ authors = [
     { name = "Christian Garbin", email = "garbin.christian@gmail.com" }
 ]
 requires-python = ">=3.15"
+license = "MIT"
 # The vendored Readability.js is Apache-2.0.
-license-files = ["src/webpdf/assets/readability-LICENSE.md"]
+license-files = ["LICENSE", "src/webpdf/assets/readability-LICENSE.md"]
 dependencies = [
     "playwright>=1.65.3",
 ]
