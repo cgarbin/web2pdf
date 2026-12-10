@@ -1,12 +1,14 @@
 [project]
 name = "webpdf"
 version = "0.1.0"
-description = "Save web articles as PDFs with every figure and code block intact"
+description = "Save web articles as PDFs with every figure, equation, and code block intact"
 readme = "README.md"
 authors = [
     { name = "Christian Garbin", email = "garbin.christian@gmail.com" }
 ]
 requires-python = ">=3.15"
+# The vendored Readability.js is Apache-2.0.
+license-files = ["src/webpdf/assets/readability-LICENSE.md"]
 dependencies = [
     "playwright>=1.65.3",
 ]
@@ -20,6 +22,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    # PyMuPDF 2.2 depends on onnxruntime, which has no Python 3.15 wheels yet.
     "pymupdf<2.2",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
