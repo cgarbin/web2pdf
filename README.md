@@ -11,6 +11,14 @@ uv tool install .
 uvx --from . playwright install chromium
 ```
 
+Playwright ships its own Chromium, which does not update itself, and every page you convert runs in it. Update it from time to time, as you would a browser:
+
+```bash
+uv lock --upgrade-package playwright
+uv tool install --force .
+uvx --from . playwright install chromium
+```
+
 ## Quick start
 
 Tell webpdf where to save PDFs, then give it a URL:
@@ -102,6 +110,14 @@ Readability needed two workarounds on the test articles:
 - **Math.** MathJax and KaTeX draw equations with CSS that the extracted article does not have. Every equation vanished. webpdf replaces each equation with the MathML copy that both renderers keep for screen readers. Chromium draws MathML natively.
 
 The single layout sizes one page to the content. Long articles exceed the maximum page size of some PDF readers (Acrobat's is 200 inches, or 14,400 points). When that happens, webpdf prints pages of 200 inches, and the print CSS keeps blocks whole across those breaks. Chromium itself writes pages of any height.
+
+### Security
+
+webpdf runs every page in Chromium with its sandbox on, as a browser would. It injects its own scripts through the DevTools protocol, which leaves each site's Content Security Policy in force. The Python side only reads values from the page: titles become file names that cannot leave the output folder, and the title, byline, and URL are escaped in the reader template.
+
+- **Local files and hosts.** webpdf reads local images only for a page loaded from `file:`, and images from loopback or private network addresses only for a page on such an address. A web page cannot copy your files or your router's pages into a PDF.
+- **Active content.** The reader page and the `--html` file contain no scripts, event handlers, `javascript:` links, or embedded frames. A frame becomes a link to its source.
+- **Sessions.** Every page you convert runs in the same browser profile, which keeps the sessions from `--login`. A page can send requests to those sites with your cookies, as it could in your usual browser.
 
 ### Test results
 

@@ -58,16 +58,17 @@ window.__webpdf = (() => {
 
   // An image that links to another web page is a teaser card for that page.
   // A figure links to its own image file or to the article, if it links at
-  // all. The base URL stands for the article in the rendered reader page,
-  // whose own location is about:blank.
+  // all. The article's URL comes from document.baseURI because the reader
+  // page is at about:blank, with the article's URL as its <base>.
   function isTeaser(img) {
     const link = img.closest("a[href]");
     const article = new URL(document.baseURI).pathname;
     return link !== null && !IMAGE_FILE.test(link.pathname) && link.pathname !== article;
   }
 
-  // Counts loaded images of figure size that are not teasers. An image that
-  // never loaded in the page cannot be missing from the article.
+  // Counts loaded images of figure size that are not teasers. Images that
+  // never loaded are left out so that a broken image in the page does not
+  // make the article look incomplete.
   function contentImageCount(root) {
     return [...root.querySelectorAll("img")].filter((img) => {
       const box = img.getBoundingClientRect();
@@ -196,19 +197,51 @@ window.__webpdf = (() => {
     };
   }
 
-  // Replaces each image source with srcs[i] and returns the article HTML.
-  // Chromium prefers a srcset candidate to src, which would bypass the
-  // embedded data URI.
-  // Without width and height, an image never renders above its natural size.
+  // Readability removes <script> elements and javascript: links, but keeps
+  // event handler attributes and embedded frames. They would run in the
+  // reader page and in a saved --html file. A frame becomes a link to its
+  // source so that an embedded video still shows where it was.
+  const SCRIPT_URL = /^\s*javascript:/i;
+  const URL_ATTRIBUTES = new Set(["href", "src", "xlink:href", "action", "formaction", "data"]);
+
+  function removeActiveContent(root) {
+    for (const frame of root.querySelectorAll("iframe, frame, object, embed")) {
+      const source = frame.getAttribute("src") || frame.getAttribute("data") || "";
+      const link = document.createElement("a");
+      link.textContent = `Embedded content: ${source}`;
+      if (/^https?:/i.test(source)) link.href = source;
+      const paragraph = document.createElement("p");
+      paragraph.append(link);
+      frame.replaceWith(paragraph);
+    }
+    for (const el of root.querySelectorAll("*")) {
+      for (const { name, value } of [...el.attributes]) {
+        if (name.startsWith("on") || (URL_ATTRIBUTES.has(name) && SCRIPT_URL.test(value))) {
+          el.removeAttribute(name);
+        }
+      }
+    }
+  }
+
+  // Replaces each image source with srcs[i], or drops the image when srcs[i]
+  // is null, and returns the article HTML.
+  // srcset and sizes are removed because Chromium would load a srcset
+  // candidate over the network in place of the embedded data URI. width and
+  // height are removed so that an image never renders above its natural size.
   function finishArticle(srcs) {
     const images = [...article.content.querySelectorAll("img")];
     for (const [i, img] of images.entries()) {
-      if (srcs[i]) img.setAttribute("src", srcs[i]);
+      if (srcs[i] === null) {
+        (img.closest("picture") ?? img).remove();
+        continue;
+      }
+      img.setAttribute("src", srcs[i]);
       for (const name of ["srcset", "sizes", "loading", "width", "height", "data-src", "data-srcset"]) {
         img.removeAttribute(name);
       }
       img.closest("picture")?.replaceWith(img);
     }
+    removeActiveContent(article.content);
     return article.innerHTML;
   }
 

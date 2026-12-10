@@ -10,15 +10,17 @@ log = logging.getLogger(__name__)
 
 def open_context(pw: Playwright, profile: Path, *, headless: bool) -> BrowserContext:
     """Launch Chromium with the given profile folder."""
-    # channel="chromium" runs headless with the same full Chromium build as
-    # the visible login window, which wrote the profile.
+    # channel="chromium" makes headless runs use the same Chromium build as
+    # the visible login window so that a session saved at sign-in works later.
     return pw.chromium.launch_persistent_context(
         profile,
         channel="chromium",
         headless=headless,
         viewport={"width": 1280, "height": 900},
-        # Pages that forbid inline scripts would block the injected helpers.
-        bypass_csp=True,
+        # Playwright turns Chromium's sandbox off by default. With the sandbox
+        # on, a page that exploits a browser bug cannot read files or start
+        # programs on this computer.
+        chromium_sandbox=True,
     )
 
 

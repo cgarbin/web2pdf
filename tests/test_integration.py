@@ -33,11 +33,30 @@ def sample_pdf() -> bytes:
 
 SAMPLE_PDF = sample_pdf()
 
+PARAGRAPH = "<p>" + "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 8 + "</p>"
+# An article with active content and a local image, served with a CSP that
+# allows no scripts.
+HOSTILE_PAGE = f"""<html><head><title>Hostile</title></head><body><article><h1>Hostile</h1>
+{PARAGRAPH * 6}
+<img src="{(FIXTURE / "figure1-424.png").as_uri()}">
+<p onmouseover="document.title = 'hacked'">Hover text.</p>
+<iframe src="http://example.invalid/"></iframe>
+{PARAGRAPH * 6}
+</article></body></html>""".encode()
+
 
 class QuietHandler(SimpleHTTPRequestHandler):
-    """Serves the fixture, plus SAMPLE_PDF at /doc.pdf, as a download when the URL asks for it."""
+    """Serves the fixture, plus SAMPLE_PDF at /doc.pdf, as a download when the
+    URL asks for it, and HOSTILE_PAGE at /hostile.html."""
 
     def do_GET(self):
+        if self.path == "/hostile.html":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Security-Policy", "script-src 'none'")
+            self.end_headers()
+            self.wfile.write(HOSTILE_PAGE)
+            return None
         if not self.path.startswith("/doc.pdf"):
             return super().do_GET()
         self.send_response(200)
@@ -63,8 +82,8 @@ def server():
 @pytest.fixture(scope="module")
 def context(server):
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chromium")
-        context = browser.new_context(bypass_csp=True)
+        browser = pw.chromium.launch(channel="chromium", chromium_sandbox=True)
+        context = browser.new_context()
         context.route(
             "**/*",
             lambda route: (
@@ -116,3 +135,11 @@ def test_pdf_url_is_saved_as_is(context, server, tmp_path, query):
         context, f"{server}doc.pdf{query}", tmp_path, mode="reader", layout="single", save_html=False
     )
     assert path.read_bytes() == SAMPLE_PDF
+
+
+def test_hostile_page_loses_local_files_and_active_content(context, server, tmp_path):
+    path = convert(context, server + "hostile.html", tmp_path, mode="reader", layout="single", save_html=True)
+    assert not any(page.get_images() for page in pymupdf.open(path))
+    html = path.with_suffix(".html").read_text()
+    assert "onmouseover" not in html
+    assert "<iframe" not in html

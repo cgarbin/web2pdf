@@ -2,8 +2,10 @@
 
 import base64
 import html
+import ipaddress
 import logging
 import mimetypes
+import socket
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -14,6 +16,7 @@ from urllib.request import url2pathname
 from playwright.sync_api import BrowserContext, Page
 from playwright.sync_api import Error as PlaywrightError
 
+from webpdf.loader import run_script
 from webpdf.resources import read_asset
 
 log = logging.getLogger(__name__)
@@ -67,8 +70,9 @@ def parse_srcset(value: str) -> list[tuple[str, str]]:
 
 
 def _size_key(descriptor: str) -> tuple[int, float]:
-    # Width descriptors outrank density descriptors: 1456w says more about
-    # the file size than 2x does.
+    # A width descriptor (1456w) is the image's width in pixels. A density
+    # descriptor (2x) only ranks candidates within one srcset, so any width
+    # candidate ranks above any density candidate.
     try:
         if descriptor.endswith("w"):
             return (1, float(descriptor[:-1]))
@@ -108,7 +112,9 @@ def content_check(page: ContentStats, article: ContentStats) -> str | None:
 
 def extract(page: Page) -> Article:
     """Run Readability.js on the loaded page and embed every article image."""
-    page.add_script_tag(content=read_asset("readability.js"))
+    # run_script wraps the code in a function, which makes Readability.js's
+    # top-level function local to it. The assignment makes it global again.
+    run_script(page, read_asset("readability.js") + "\nwindow.Readability = Readability;")
     result = page.evaluate("__webpdf.extract()")
     if result is None:
         raise RuntimeError("Readability found no article in the page. Try --mode page.")
@@ -121,11 +127,41 @@ def extract(page: Page) -> Article:
     )
 
 
+def may_fetch(image_url: str, page_url: str) -> bool:
+    """Returns True if an image in the page at page_url may be read from image_url.
+
+    A web page may not read local files, or hosts on the local network unless
+    the page is on the local network too. Anything webpdf reads ends up in the PDF.
+    """
+    image, page = urlparse(image_url), urlparse(page_url)
+    if image.scheme == "file":
+        return page.scheme == "file"
+    if image.scheme not in ("http", "https"):
+        return False
+    return page.scheme == "file" or _is_local(page.hostname) or not _is_local(image.hostname)
+
+
+def _is_local(host: str | None) -> bool:
+    """Returns True if host resolves to a loopback, private, or link-local address."""
+    if not host:
+        return True
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except OSError:
+        # A host that does not resolve cannot be downloaded from either.
+        return False
+    return any(ipaddress.ip_address(a).is_private for a in addresses)
+
+
 def _embed(context: BrowserContext, image: dict, base_url: str) -> str | None:
-    """Returns a data URI for the image, or its absolute URL if it cannot be read."""
+    """Returns a data URI for the image, its absolute URL if it cannot be read,
+    or None to drop it from the article."""
     url = best_image_url(image["srcsets"], image["src"], base_url)
     if url is None or url.startswith("data:"):
         return url
+    if not may_fetch(url, base_url):
+        log.warning("dropping image %s: a web page may not read local files or local network hosts", url)
+        return None
     # Playwright's request client supports only HTTP, so local images are read from disk.
     image_data = _read_file(url) if url.startswith("file:") else _download(context, url, base_url)
     if image_data is None:

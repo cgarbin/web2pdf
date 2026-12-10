@@ -14,15 +14,23 @@ NETWORK_IDLE_TIMEOUT_MS = 15_000
 IMAGE_TIMEOUT_S = 30
 
 
+def run_script(page: Page, source: str) -> None:
+    """Run a script in the page, even on a site whose Content Security Policy forbids scripts.
+
+    Playwright sends the code through the DevTools protocol, which the policy does not cover.
+    """
+    page.evaluate(f"() => {{\n{source}\n}}")
+
+
 def install_helpers(page: Page) -> None:
     """Add the `__webpdf` helper functions to the page."""
-    page.add_script_tag(content=read_asset("webpdf.js"))
+    run_script(page, read_asset("webpdf.js"))
 
 
 def open_page(page: Page, url: str) -> Response | None:
     """Open url and wait, up to a limit, for the network to go idle."""
-    # The load event waits for every image. One image that never responds
-    # would block the page.
+    # Wait for the HTML only. The load event also waits for every image, and
+    # one image that never responds would make the page time out.
     response = page.goto(url, wait_until="domcontentloaded")
     try:
         page.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_TIMEOUT_MS)
