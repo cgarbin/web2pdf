@@ -228,12 +228,15 @@ window.__webpdf = (() => {
     };
   }
 
-  // Readability removes <script> elements and plain javascript: links, but
-  // keeps event handler attributes, embedded frames, disguised script URLs
-  // such as "jav&#x09;ascript:", and SVG animations that can set a link at
-  // run time. They would run in the reader page and in a saved --html file.
-  // A frame becomes a link to its source so that an embedded video still
-  // shows where it was.
+  // Vulnerability: Readability removes <script> elements and plain
+  // javascript: links, but keeps event handler attributes, embedded frames,
+  // disguised script URLs such as "jav&#x09;ascript:", and SVG animations
+  // that can set a link at run time. They would run when webpdf renders the
+  // article, and whenever a saved --html file is opened from disk, where the
+  // site's Content Security Policy no longer applies.
+  // Countermeasure: remove them, and keep only http, https, and mailto URLs,
+  // plus data: in an image's src. A frame becomes a link to its source so
+  // that an embedded video still shows where it was.
   const URL_ATTRIBUTES = new Set(["href", "src", "xlink:href", "action", "formaction", "data"]);
   const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:"]);
 

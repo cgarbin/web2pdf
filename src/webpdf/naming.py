@@ -17,7 +17,13 @@ def _keep(c: str) -> bool:
 
 
 def sanitize(title: str) -> str:
-    """Keep only letters, digits, spaces, and `. _ -` in a title."""
+    """Keep only letters, digits, spaces, and `. _ -` in a title.
+
+    Vulnerability: the title comes from the page. Slashes in it could name a
+    file outside the output folder.
+
+    Countermeasure: every slash is replaced with a space.
+    """
     title = unicodedata.normalize("NFC", title)
     kept = "".join(c if _keep(c) else " " for c in title)
     name = re.sub(r"\s+", " ", kept)

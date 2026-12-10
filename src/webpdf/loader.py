@@ -17,7 +17,11 @@ IMAGE_TIMEOUT_S = 30
 def run_script(page: Page, source: str) -> None:
     """Run a script in the page, even on a site whose Content Security Policy forbids scripts.
 
-    Playwright sends the code through the DevTools protocol, which the policy does not cover.
+    Vulnerability: scripts injected into a site run with the site's cookies
+    when its Content Security Policy is off.
+
+    Countermeasure: Playwright sends this code through the DevTools protocol,
+    which the policy does not cover, so the policy stays on for the page itself.
     """
     page.evaluate(f"() => {{\n{source}\n}}")
 

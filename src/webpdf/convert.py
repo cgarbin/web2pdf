@@ -46,8 +46,11 @@ def convert(
         load_images(page)
         if mode == "reader":
             page_stats = reader.ContentStats(**page.evaluate("__webpdf.stats()"))
-            # Judged by the address Chromium connected to. DNS can give a name
-            # both public and private addresses.
+            # Vulnerability: a page from a local address may embed local images
+            # (see may_fetch). A site can list a private address for its own
+            # name next to its public one, and a DNS check would then mark its
+            # page as local.
+            # Countermeasure: the check uses the address Chromium connected to.
             address = response.server_addr() if response else None
             page_is_local = bool(address) and reader.is_local_address(address["ipAddress"].strip("[]"))
             article = reader.extract(page, page_is_local)

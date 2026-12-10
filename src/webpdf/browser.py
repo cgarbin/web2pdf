@@ -17,9 +17,10 @@ def open_context(pw: Playwright, profile: Path, *, headless: bool) -> BrowserCon
         channel="chromium",
         headless=headless,
         viewport={"width": 1280, "height": 900},
-        # Playwright turns Chromium's sandbox off by default. With the sandbox
-        # on, a page that exploits a browser bug cannot read files or start
+        # Vulnerability: Playwright turns Chromium's sandbox off by default. A
+        # page that exploits a browser bug could then read files or start
         # programs on this computer.
+        # Countermeasure: turn the sandbox on.
         chromium_sandbox=True,
     )
 

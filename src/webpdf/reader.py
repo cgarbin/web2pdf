@@ -144,9 +144,13 @@ def extract(page: Page, page_is_local: bool) -> Article:
 def may_fetch(image_url: str, page_url: str, page_is_local: bool) -> bool:
     """Returns True if an image in the page at page_url may be read from image_url.
 
-    A web page may not read local files, or hosts on the local network unless
-    the page is on the local network too. Anything webpdf reads ends up in the
-    PDF. page_is_local says whether the page itself came from such a host.
+    Vulnerability: every image webpdf reads is copied into the PDF. A web page
+    could name a local file or a router's status page as an image and have
+    webpdf copy that private data into a PDF.
+
+    Countermeasure: a web page may not read local files, or hosts outside the
+    public internet unless the page came from such a host too. page_is_local
+    says whether it did.
     """
     image, page = urlparse(image_url), urlparse(page_url)
     if image.scheme == "file":
@@ -163,7 +167,13 @@ def is_local_address(address: str) -> bool:
 
 
 def _resolves_locally(host: str | None) -> bool:
-    """Returns True if any address of host is outside the public internet."""
+    """Returns True if any address of host is outside the public internet.
+
+    Vulnerability: a host can resolve to several addresses, and the download
+    may connect to any of them.
+
+    Countermeasure: one local address is enough to count the host as local.
+    """
     if not host:
         return True
     try:
@@ -210,7 +220,10 @@ def _download(
     Raises _Refused if a redirect leads to a URL that may_fetch refuses.
     """
     source = url
-    # Redirects are followed here one at a time so that each target passes may_fetch.
+    # Vulnerability: a public image URL that passes may_fetch can redirect to a
+    # local host.
+    # Countermeasure: redirects are followed one at a time, and each target
+    # must pass may_fetch.
     for _ in range(MAX_REDIRECTS + 1):
         try:
             # The context's request client sends the session cookies, which
@@ -243,6 +256,9 @@ def _read_file(url: str) -> tuple[bytes, str] | None:
     """Returns the bytes and content type of a local image, or None if it cannot be read."""
     path = Path(url2pathname(urlparse(url).path))
     content_type = mimetypes.guess_type(path.name)[0] or ""
+    # Vulnerability: a local page could copy a key or a document into the PDF
+    # through an <img> tag.
+    # Countermeasure: only files with an image type are read.
     if not content_type.startswith("image/"):
         log.warning("could not read image %s: not an image file", url)
         return None
@@ -263,6 +279,10 @@ def _date_only(published: str) -> str:
 
 def render_html(article: Article, url: str, today: date) -> str:
     """Fill the HTML template with the article and its header."""
+    # Vulnerability: every value comes from the page and could carry HTML or script.
+    # Countermeasure: the title, byline, and URL are escaped. The article HTML
+    # is inserted as is because finishArticle already removed its scripts and
+    # other active content.
     meta = [f"By {article.byline}" if article.byline else None]
     if article.published:
         meta.append(f"Published {_date_only(article.published)}")
