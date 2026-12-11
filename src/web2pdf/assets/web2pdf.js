@@ -175,6 +175,173 @@ window.__web2pdf = (() => {
     }
   }
 
+  // Charts and diagrams often take their paint from the site's stylesheet,
+  // which the article loses. Without it, SVG fills every shape black, lines
+  // included, and draws no strokes. inlineSvgStyles copies the site's styling
+  // of each SVG into style attributes, which Readability keeps on SVG.
+  //
+  // The properties copied are those SVG 2 lets an attribute or a stylesheet
+  // set: the presentation attributes and the geometry properties.
+  // https://www.w3.org/TR/SVG2/styling.html#PresentationAttributes
+  // https://www.w3.org/TR/SVG2/geometry.html
+  // They are split by whether the spec says they inherit, because
+  // svgValueDiffers checks the two kinds differently. Left out are cursor and
+  // pointer-events, which do nothing in print, glyph-orientation-horizontal
+  // and -vertical, which Chromium does not support, and the font shorthand,
+  // whose longhands are listed.
+  const SVG_INHERITED = [
+    // Paint
+    "color", "fill", "fill-opacity", "fill-rule", "paint-order",
+    "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-dashoffset",
+    "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
+    "marker-start", "marker-mid", "marker-end", "clip-rule", "visibility",
+    "color-interpolation", "color-interpolation-filters",
+    "image-rendering", "shape-rendering", "text-rendering",
+    // Text
+    "font-family", "font-size", "font-size-adjust", "font-stretch", "font-style", "font-variant",
+    "font-weight", "letter-spacing", "word-spacing", "white-space",
+    "text-anchor", "dominant-baseline", "direction", "writing-mode",
+  ];
+  const SVG_NOT_INHERITED = [
+    // Paint and compositing. A site can hide one variant of a figure for
+    // light or dark mode, and display keeps it hidden.
+    "display", "opacity", "overflow", "clip-path", "mask", "mask-type", "filter",
+    "flood-color", "flood-opacity", "lighting-color", "stop-color", "stop-opacity",
+    "vector-effect", "transform", "transform-origin",
+    // Not a presentation attribute, but a computed transform-origin is a
+    // point in this box, so the origin is wrong without it.
+    "transform-box",
+    // Text. text-decoration-line stands for text-decoration, whose computed
+    // value also holds the text color.
+    "alignment-baseline", "baseline-shift", "text-decoration-line", "text-overflow", "unicode-bidi",
+    // Geometry
+    "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "d",
+  ];
+  // Not copied to the outermost <svg>:
+  // - width and height, so the figure keeps the size the reader layout gives
+  //   it. The site's computed size is in pixels for the site's column width.
+  // - visibility and opacity, which hide a figure the page hides for now,
+  //   such as one in an inactive tab or one that fades in when scrolled to.
+  //   Readability drops a node whose style attribute hides it.
+  const SVG_OUTER_SKIPPED = new Set(["width", "height", "visibility", "opacity"]);
+  // Computed values always quote URLs, with backslash escapes.
+  const CSS_URL = /url\("((?:[^"\\]|\\.)*)"\)/g;
+
+  // Returns the id that ref, a url() from a computed value, points to in this
+  // page, or null if it points to another document.
+  function localId(ref) {
+    try {
+      const raw = ref.replace(/\\(.)/g, "$1");
+      const url = new URL(raw, document.baseURI);
+      // A fragment-only URL always refers to this document, whatever <base> says.
+      const local = raw.startsWith("#") || url.href.split("#")[0] === document.URL.split("#")[0];
+      return local && url.hash ? decodeURIComponent(url.hash.slice(1)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Returns value with each url() kept only if it points to one of ids, the
+  // ids inside the same outermost <svg>, rewritten as a fragment.
+  // Vulnerability: the copied styles can hold a url() to any server, such as
+  // a remote paint or marker. The reader page, and a saved --html file opened
+  // from disk, would request it, which tells that server the article was read.
+  // Countermeasure: remove every url() that does not point to an element in
+  // the same SVG. This also removes references to a gradient or marker kept
+  // in a separate SVG elsewhere in the page, which the article usually does
+  // not keep: the shape would paint nothing. A paint then falls back to its
+  // color, and a property left empty is not copied.
+  function localReferences(value, ids) {
+    return value
+      .replace(CSS_URL, (_, ref) => {
+        const id = localId(ref);
+        return id !== null && ids.has(id) ? `url("#${CSS.escape(id)}")` : "";
+      })
+      .trim();
+  }
+
+  // Returns a clone of svg in a shadow root, which the site's stylesheets do
+  // not reach, and the clone's host element. The clone's computed values are
+  // what the SVG's attributes and the browser's defaults give, which is what
+  // the reader page computes for the article's copy.
+  function unstyledClone(svg) {
+    const host = document.createElement("div");
+    // Hidden, but laid out, because some computed values depend on layout.
+    host.style.setProperty("position", "absolute");
+    host.style.setProperty("visibility", "hidden");
+    const clone = svg.cloneNode(true);
+    // An SVG's own style sheets would style the clone too, as diagram tools
+    // such as Mermaid style theirs. Readability removes them from the article,
+    // so their styling is copied like the site's. They are turned off rather
+    // than removed, so the clone lists its elements as the original does.
+    for (const sheet of clone.querySelectorAll("style, link")) sheet.setAttribute("media", "not all");
+    host.attachShadow({ mode: "open" }).append(clone);
+    document.body.append(host);
+    return [host, clone];
+  }
+
+  // Returns true if the reader page would compute something other than value,
+  // the site's computed value of the property name for el, and so the value
+  // must be written. bare is el's unstyled clone, which computes what the
+  // reader page computes on its own.
+  // Writing only these values keeps the HTML small. A value is not repeated
+  // on every shape that inherits it, and not copied where an attribute
+  // already gives it, as x and d do on every shape.
+  function svgValueDiffers(name, value, el, bare, inherits) {
+    const own = getComputedStyle(bare).getPropertyValue(name);
+    if (!inherits) return value !== own;
+    // The outermost <svg> inherits from the reader page's text, not the site's.
+    if (bare.parentNode instanceof ShadowRoot) return true;
+    // Where the clone inherits the value, the reader page inherits it from
+    // el's parent. The parent's value is right there, because this function
+    // has it written wherever it would not be. Where the clone sets the
+    // value, from an attribute or the browser's defaults, the reader page
+    // sets it the same way.
+    const inherited = getComputedStyle(bare.parentElement).getPropertyValue(name);
+    return own === inherited ? value !== getComputedStyle(el.parentElement).getPropertyValue(name) : value !== own;
+  }
+
+  function inlineSvgStyles() {
+    const outermost = [...document.querySelectorAll("svg")].filter((svg) => !svg.parentElement?.closest("svg"));
+    const clones = [];
+    // All values are read before any is written, and the clones are all in
+    // place before the first read. Each change to the page would otherwise
+    // make the next read recompute the page's styles.
+    const updates = [];
+    try {
+      for (const svg of outermost) clones.push(unstyledClone(svg));
+      readSvgStyles(outermost, clones, updates);
+    } finally {
+      // The page's scripts can make a read throw. The clones go either way.
+      for (const [host] of clones) host.remove();
+    }
+    for (const [el, name, value, ids] of updates) {
+      const local = localReferences(value, ids);
+      if (local) el.style.setProperty(name, local);
+    }
+    return updates.length;
+  }
+
+  // Adds to updates each [element, property, value, ids] that
+  // inlineSvgStyles writes for the outermost SVGs, given their clones.
+  function readSvgStyles(outermost, clones, updates) {
+    for (const [i, svg] of outermost.entries()) {
+      const ids = new Set([...svg.querySelectorAll("[id]")].map((el) => el.id));
+      // A clone lists its elements in the same order as the original.
+      const bare = [clones[i][1], ...clones[i][1].querySelectorAll("*")];
+      for (const [j, el] of [svg, ...svg.querySelectorAll("*")].entries()) {
+        const style = getComputedStyle(el);
+        for (const [names, inherits] of [[SVG_INHERITED, true], [SVG_NOT_INHERITED, false]]) {
+          for (const name of names) {
+            if (j === 0 && SVG_OUTER_SKIPPED.has(name)) continue;
+            const value = style.getPropertyValue(name);
+            if (svgValueDiffers(name, value, el, bare[j], inherits)) updates.push([el, name, value, ids]);
+          }
+        }
+      }
+    }
+  }
+
   let article = null;
   let articleUrl = null;
 
@@ -300,6 +467,7 @@ window.__web2pdf = (() => {
     stats,
     flattenLayout,
     addStyleSheet,
+    inlineSvgStyles,
     requiresTrustedTypes,
     extract,
     finishArticle,

@@ -114,6 +114,13 @@ def content_check(page: ContentStats, article: ContentStats) -> str | None:
 def extract(page: Page, page_is_local: bool) -> Article:
     """Run Readability.js on the loaded page and embed every article image."""
     page_url, work, html = page.url, page, None
+    # Before the page is copied, because the copy loses the site's stylesheets.
+    # The helper runs alongside the page's own scripts, which can break the
+    # browser functions it uses. The article is still worth saving without it.
+    try:
+        log.debug("SVG styles copied: %s", page.evaluate("__web2pdf.inlineSvgStyles()"))
+    except PlaywrightError as e:
+        log.warning("could not copy SVG styles, so figures may lose their colors: %s", e.message)
     if page.evaluate("__web2pdf.requiresTrustedTypes()"):
         # Readability assigns HTML strings, which the page's policy blocks. It
         # runs on the serialized page in a blank page, which has no policy.
