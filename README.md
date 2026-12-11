@@ -35,7 +35,7 @@ web2pdf prints the path of each PDF it saves. Quote URLs that contain `?` or `&`
 web2pdf URL [URL ...]                      # one or more articles
 pbpaste | web2pdf -                        # URLs from the clipboard, one per line
 web2pdf --from-file reading-list.txt       # URLs from a file, # for comments
-web2pdf URL --mode page --layout paged     # the site's own page, on Letter pages
+web2pdf URL --mode page --layout single    # the site's own page, on one tall page
 ```
 
 Run `web2pdf --help` for every option.

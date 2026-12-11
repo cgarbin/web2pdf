@@ -17,7 +17,7 @@ log = logging.getLogger("web2pdf")
 EPILOG = """examples:
   web2pdf 'https://example.com/post?page=2&lang=en' quote URLs that contain ? or &
   pbpaste | web2pdf -                                 URLs from the clipboard, one per line
-  web2pdf --from-file reading-list.txt --layout paged
+  web2pdf --from-file reading-list.txt --layout single
   web2pdf --login https://example.com/sign-in         sign in once for later runs
 """
 
@@ -48,8 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--layout",
         choices=["single", "paged"],
-        default="single",
-        help="single (default): one tall page, split at 200 in. paged: US Letter pages",
+        default="paged",
+        help="paged (default): US Letter pages. single: one tall page, split at 200 in",
     )
     parser.add_argument(
         "--login",
